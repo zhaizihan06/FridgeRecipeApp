@@ -1,0 +1,163 @@
+> 选题：**B6 菜谱 / 冰箱管理（B 档 · 进阶级）**
+> 伴生模块：**P3 通知提醒中心**（独立 Module：`module_reminder`）
+> 技术栈：Kotlin 原生 Android · MVVM + ViewModel + 协程 + Room + WorkManager
+
+---
+
+# 冰箱小管家 FridgeRecipeApp
+
+一个“冰箱有什么，就能做什么菜”的本地菜谱应用：食材入库记录到期时间并自动标记过期状态，按现有食材本地打分推荐菜谱，并可调用 DeepSeek 大模型生成专属菜谱，收藏喜欢的菜谱，每天定时收到临期提醒。
+
+## 一、功能清单
+
+| 编号 | 要求 | 实现状态 | 说明 |
+| --- | --- | --- | --- |
+| 必做① | 食材库存管理：入库日期、过期时间、过期状态标记 | ✅ | Room 持久化；按“入库日期 + 保质期天数”自动推算到期日；三色状态标签（新鲜 / 临期 / 已过期）与顶部统计卡；支持新增、编辑、搜索、分类过滤、状态过滤、记录使用、删除、一键清空 |
+| 必做② | 本地智能推荐：按现有食材筛选可做的菜谱 | ✅ | 内置 18 道菜谱（assets/recipes.json）；主料命中率打分 + 常备调料豁免 + 同义词归一 + 收藏加权；展示“已有 x/y 种主料、还缺 xx”与匹配进度条；“只看能做的”开关 |
+| 加分 | 接入 AI 大模型生成推荐 | ✅ | 接入 **DeepSeek**（`/chat/completions`，`deepseek-chat`）；把冰箱现有食材 + 口味偏好写入提示词，强制返回 JSON 菜谱数组；失败有中文错误提示，未配置 Key 自动降级为纯本地推荐 |
+| 自选 A | 菜谱收藏功能 | ✅ | 星标收藏 / 取消收藏，独立收藏页，收藏菜谱在推荐列表置顶并加权 |
+| 伴生 P3 | 通知提醒中心（独立 Module） | ✅ | `module_reminder` 不依赖 app，通过 `ReminderRegistry` 由宿主注入数据源；WorkManager 每日巡检，把临期/过期食材汇总成一条通知，点击跳回应用；提供“立即生成一条提醒（测试）” |
+| 额外 | 工程可交付性 | ✅ | 双模块 Gradle 工程、Material 3 主题、ViewBinding、APK 可直接安装到模拟器 |
+
+## 二、技术架构
+
+```
+UI 层（Fragment + ViewBinding + Adapter）
+        │  StateFlow 收集
+ViewModel 层（FridgeViewModel / RecipeViewModel + AppViewModelFactory）
+        │  suspend / Flow
+Repository 层（FridgeRepository / RecipeRepository）
+        │                    │
+Room（4 张表）          DeepSeekClient（HttpURLConnection + org.json）
+        │
+module_reminder（ReminderRegistry ← FridgeApp 注入数据源 → WorkManager → Notification）
+```
+
+- **MVVM**：Fragment 只做渲染与事件转发，业务状态全部在 ViewModel 中，UI 通过 `StateFlow` 驱动。
+- **协程**：Room 的 `Flow` 查询 + `viewModelScope` + `Dispatchers.IO`；AI 请求、Worker 巡检均在 IO 线程。
+- **Room**：`AppDatabase`（`fridge_recipe.db`，4 实体，单例 + `fallbackToDestructiveMigration`）。
+- **WorkManager**：唯一周期任务 `expiry_reminder_daily`，`ExistingPeriodicWorkPolicy.UPDATE`，按用户设定的小时计算 `initialDelay`。
+- **模块解耦**：`module_reminder` 只声明契约 `ReminderDataSource`，由 app 的 `FridgeApp` 注册实现，避免 `app ↔ module` 循环依赖。
+
+### 目录结构
+
+```
+FridgeRecipeApp/
+├── app/                                  # 主应用（UI + 业务 + 数据）
+│   └── src/main/
+│       ├── java/com/example/fridgerecipeapp/
+│       │   ├── FridgeApp.kt               # Application：注册提醒数据源、按开关调度 Worker
+│       │   ├── ai/DeepSeekClient.kt       # DeepSeek 调用与 JSON 解析
+│       │   ├── dao/                       # 4 个 DAO
+│       │   ├── database/                  # AppDatabase、Converters
+│       │   ├── entity/                    # FridgeFood / Recipe / FavoriteRecipe / FoodUsedRecord
+│       │   ├── repository/                # FridgeRepository、RecipeRepository（含匹配打分）
+│       │   ├── ui/                        # MainActivity + 4 个 Fragment + 2 个 Adapter
+│       │   ├── util/                      # DateUtils、Expiry、IngredientMatcher、Prefs
+│       │   └── viewmodel/                 # AppViewModelFactory、FridgeViewModel、RecipeViewModel
+│       ├── assets/recipes.json            # 内置 18 道菜谱
+│       └── res/                           # layout / drawable / values / menu
+└── module_reminder/                       # 伴生模块 P3（library）
+    └── src/main/java/com/example/module_reminder/
+        ├── ReminderContract.kt            # 数据源契约 + 注册表
+        ├── ReminderManager.kt             # 通知渠道、通知发送/取消
+        ├── ExpiryReminderWorker.kt        # 每日巡检 Worker
+        └── ReminderScheduler.kt           # 周期任务调度 / 取消 / 立即执行
+```
+
+## 三、数据库表结构
+
+| 表 | 主键 | 关键字段 |
+| --- | --- | --- |
+| `foods`（FridgeFood） | `id` | `foodName`、`category`、`stockNum`、`unit`、`inTime`（入库日期）、`expireTime`（到期日期）、`remark`、`addedTime` |
+| `recipes`（Recipe） | `id` | `name`、`category`、`ingredients`（List<String>，`\u001F` 拼接）、`amounts`、`steps`、`minutes`、`difficulty`、`fromAi`、`aiReason` |
+| `favorite_recipes`（FavoriteRecipe） | `recipeId` | `recipeName`、`savedAt` |
+| `food_used_records`（FoodUsedRecord） | `recordId` | `foodId`、`foodName`、`useNum`、`useTime`、`remark` |
+
+> 到期状态不落库，由 `Expiry` 按 `expireTime` 与“今天”实时计算，避免数据过期问题。
+
+## 四、两个核心算法
+
+### 1. 过期状态（util/Expiry.kt）
+
+| 剩余天数 | 状态 | 标签 |
+| --- | --- | --- |
+| `daysLeft < 0` | `EXPIRED` | 红色“已过期 N 天” |
+| `0 ≤ daysLeft ≤ 3` | `URGENT` | 橙色“临期 · 还剩 N 天” |
+| `daysLeft > 3` | `FRESH` | 绿色“新鲜 · 还剩 N 天” |
+
+### 2. 本地匹配打分（RecipeRepository.localMatches）
+
+1. 菜名主料逐个比对冰箱现有食材（`IngredientMatcher`）。
+2. **常备调料豁免**：盐、生抽、油、蒜、葱、姜等视为家里常备，缺失不计入扣分。
+3. **同义词归一**：番茄/西红柿、土豆/马铃薯/洋芋、鸡蛋/蛋、青椒/尖椒、包菜/卷心菜、黄瓜/青瓜、花菜/西兰花等映射到同一组，避免“有西红柿却推荐番茄炒蛋失败”。
+4. 打分排序：`命中率` 优先，能全做的菜谱置顶；命中率相同时，收藏菜谱加权、烹饪时间短的优先。
+
+### 3. AI 推荐（ai/DeepSeekClient.kt）
+
+- 请求：`POST https://api.deepseek.com/chat/completions`，`model=deepseek-chat`，`temperature=0.6`，`max_tokens=2000`。
+- 提示词：把“冰箱现有食材 + 口味偏好”写入，要求返回**纯 JSON 数组**，字段固定为 `name/category/ingredients/amounts/steps/minutes/difficulty/reason`。
+- 解析容错：剥离 ```json 围栏、截取首个 `[ ... ]`；解析失败或 HTTP 非 200 时抛出中文错误信息，卡片上直接显示，不影响本地推荐。
+- 写入：AI 菜谱 `fromAi=true`，id 从 20000 起，重复生成时先清理旧 AI 菜谱。
+- Key 配置两种方式：App 内「我的 → DeepSeek 大模型」填写（存 SharedPreferences），或在 `local.properties` 写 `DEEPSEEK_API_KEY=sk-xxx` 由 `BuildConfig` 注入。
+
+## 五、通知提醒中心（P3）
+
+- 渠道：`fridge_expiry_channel`，“食材过期提醒”，`IMPORTANCE_DEFAULT`，通知 id `2001`。
+- Worker：`ExpiryReminderWorker` 取 3 天内到期与已过期食材，汇总成一条 BigText 通知（“已过期 X 项，临期 Y 项：A、B、C”）；无临期食材则主动取消通知；无通知权限时静默跳过。
+- 调度：`ReminderScheduler.scheduleDaily(hour)` 创建唯一周期任务 `expiry_reminder_daily`，`initialDelay` 计算到下个整点；关闭开关即 `cancel`；`runOnceNow()` 供演示/测试。
+- 解耦：宿主 `FridgeApp` 在 `onCreate` 中 `ReminderRegistry.dataSource = ...`，模块本身不认识 Room。
+
+## 六、构建与运行
+
+前置：Android Studio（自带 JBR 25 即可，无需额外 JDK）、Android SDK（compileSdk 36 自动下载）、一个 API 34+ 模拟器。
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+cd D:\FridgeRecipeApp
+.\gradlew.bat :app:assembleDebug --console=plain
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb shell am start -n com.example.fridgerecipeapp/.ui.MainActivity
+```
+
+工程约定（改版本前务必看）：
+
+- `AGP 9.3.0` 内置 Kotlin，**不要再 apply `org.jetbrains.kotlin.android`**，也不要写 `kotlin { compilerOptions }`，否则报 `Cannot add extension with name 'kotlin'`。
+- 因 AGP 内置 Kotlin，必须保留 `gradle.properties` 中的 `android.disallowKotlinSourceSets=false`，KSP 才允许使用 `kotlin.sourceSets` DSL（构建会打 experimental 警告，属正常）。
+- `compileSdk = 36`：`recyclerview 1.4.0 / work 2.10.2 / core 1.16.0 / activity 1.10.1` 要求 ≥35。
+- 依赖仓库使用 aliyun + tencent-nexus + google + mavenCentral；`mirrors.tencent.com/maven/google` 是失效路径，别用。
+
+## 七、实测记录（模拟器 Medium_Phone · 1080×2400 · API 36）
+
+> 过程截图见 `docs/screenshots/`；设计说明与验收对照见 `docs/项目方案说明书.md`。
+
+| 用例 | 操作 | 结果 |
+| --- | --- | --- |
+| 冷启动 | 安装后启动 MainActivity | 正常进入“我的冰箱”，无崩溃 |
+| 必做① 入库 | 新增 Tomato，蔬菜 1 份，入库 2026-11-19，保质期 7 天 | 自动显示预计到期 2026-11-26；列表出现卡片，绿色“新鲜 · 还剩 7 天”，在库食材=1 |
+| 必做① 临期 | 新增 Milk，保质期 2 天 | 橙色“临期 · 还剩 2 天”，临期统计=1 |
+| 必做① 记录使用 | Milk → 记录使用 → 全部用完 | 库存扣减并自动移除，统计归零 |
+| 必做② 本地推荐 | 进入“推荐”页 | 共 18 道菜谱，每张卡显示“已有 x/y 种主料、还缺 …”与匹配进度条 |
+| 必做② 过滤 | 打开“只看能做的” | 无全命中菜谱时展示空态提示，关闭后恢复 |
+| 自选 A 收藏 | 星标“凉拌黄瓜” → 打开详情 → “取消收藏” | 收藏页立即出现该菜谱，星标转为实心 |
+| AI 无 Key | 未配置 Key 点“用 AI 生成菜谱” | 弹窗提示去「我的」填写，本地推荐仍可用 |
+| AI 有 Key | 填测试 Key 调 DeepSeek | 真实请求发出，返回 HTTP 401 并在卡片中文提示“Authentication Fails…”，未崩溃（换成有效 Key 即出菜谱） |
+| P3 通知 | 我的 → 立即生成一条提醒（测试） | 通知栏出现“有 1 种食材即将过期：已过期 0 项，临期 1 项：Milk…” |
+| 主题一致性 | 全页面巡检 | Chip、底部导航选中态为绿色系，对话框白底 |
+
+## 八、演示脚本（约 4 分钟）
+
+1. 「我的冰箱」空态 → 讲解入库要填的三件事（入库日期 / 保质期 / 自动算到期）。
+2. 新增“西红柿 + 鸡蛋 + 牛奶（保质期 2 天）”→ 展示绿/橙两色状态与顶部统计。
+3. 切「推荐」：先讲本地匹配（有西红柿鸡蛋 → 番茄炒蛋 100% 命中，牛奶不参与）。
+4. 点「用 AI 生成菜谱」，选口味“清淡少油”→ 生成 3 道 AI 菜谱，卡片带 AI 徽标与推荐理由。
+5. 星标一道菜 → 切「收藏」展示。
+6. 切「我的」：开关每日提醒 → 点“立即生成一条提醒（测试）”，下拉通知栏看汇总通知。
+7. 收尾讲架构：MVVM 分层 + Room 4 表 + WorkManager + 模块解耦（P3 独立 Module）。
+
+## 九、已知限制 / 可扩展
+
+- DeepSeek 需要有效 API Key；无 Key 时仅本地推荐（不影响必做项）。
+- 菜谱库为 18 道内置数据，可继续扩充 `assets/recipes.json`（同结构即可追加）。
+- 提醒时间为每天一个整点，可按需扩展为多个时段或“到期当天额外提醒”。
+- 食材数量为小数 + 单位字符串（份/个/克），换算规则可按业务再细化。

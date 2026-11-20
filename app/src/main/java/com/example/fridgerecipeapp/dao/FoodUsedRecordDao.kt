@@ -8,10 +8,13 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FoodUsedRecordDao {
+
     @Insert
     suspend fun addRecord(record: FoodUsedRecord)
 
     @Query("SELECT * FROM food_used_record ORDER BY useTime DESC")
     fun getAllRecord(): Flow<List<FoodUsedRecord>>
-}
 
+    @Query("SELECT COUNT(*) FROM food_used_record")
+    suspend fun count(): Int
+}

@@ -10,19 +10,34 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FridgeFoodDao {
+
     @Insert
-    suspend fun insertFood(food: FridgeFood)
+    suspend fun insert(food: FridgeFood): Long
 
     @Update
-    suspend fun updateFood(food: FridgeFood)
+    suspend fun update(food: FridgeFood)
 
     @Delete
-    suspend fun deleteFood(food: FridgeFood)
+    suspend fun delete(food: FridgeFood)
 
-    @Query("SELECT * FROM fridge_food ORDER BY inTime DESC")
-    fun getAllFood(): Flow<List<FridgeFood>>
+    @Query("SELECT * FROM fridge_food ORDER BY expireTime ASC")
+    fun observeAll(): Flow<List<FridgeFood>>
 
-    @Query("SELECT * FROM fridge_food WHERE id = :foodId")
-    suspend fun getFoodById(foodId: Long): FridgeFood?
+    @Query("SELECT * FROM fridge_food WHERE foodName LIKE '%' || :keyword || '%' ORDER BY expireTime ASC")
+    fun search(keyword: String): Flow<List<FridgeFood>>
+
+    @Query("SELECT * FROM fridge_food ORDER BY expireTime ASC")
+    suspend fun getAllOnce(): List<FridgeFood>
+
+    @Query("SELECT * FROM fridge_food WHERE expireTime <= :deadline ORDER BY expireTime ASC")
+    suspend fun getExpiringBefore(deadline: Long): List<FridgeFood>
+
+    @Query("UPDATE fridge_food SET stockNum = :stock WHERE id = :id")
+    suspend fun updateStock(id: Long, stock: Double)
+
+    @Query("SELECT COUNT(*) FROM fridge_food")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM fridge_food")
+    suspend fun deleteAll()
 }
-
