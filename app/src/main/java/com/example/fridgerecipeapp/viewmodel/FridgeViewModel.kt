@@ -2,6 +2,7 @@ package com.example.fridgerecipeapp.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.fridgerecipeapp.entity.FoodUsedRecord
 import com.example.fridgerecipeapp.entity.FridgeFood
 import com.example.fridgerecipeapp.repository.FridgeRepository
 import com.example.fridgerecipeapp.util.ExpiryStatus
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -104,4 +106,7 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
             _message.value = "冰箱已清空"
         }
     }
+
+    /** 读取一次全部消耗记录（按使用时间倒序），供「使用记录」弹窗展示 */
+    suspend fun loadRecords(): List<FoodUsedRecord> = repository.records().first()
 }

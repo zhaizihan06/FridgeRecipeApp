@@ -10,14 +10,19 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.fridgerecipeapp.R
+import com.example.fridgerecipeapp.databinding.DialogUsageRecordBinding
 import com.example.fridgerecipeapp.databinding.FragmentSettingsBinding
+import com.example.fridgerecipeapp.databinding.ItemUsageRecordBinding
+import com.example.fridgerecipeapp.util.DateUtils
 import com.example.fridgerecipeapp.util.Prefs
+import com.example.fridgerecipeapp.util.usageStats
 import com.example.fridgerecipeapp.viewmodel.AppViewModelFactory
 import com.example.fridgerecipeapp.viewmodel.FridgeViewModel
 import com.example.module_reminder.ReminderScheduler
@@ -79,6 +84,8 @@ class SettingsFragment : Fragment() {
 
         binding.btnTestNotify.setOnClickListener { requestNotificationAndTest() }
 
+        binding.btnUsageRecord.setOnClickListener { showUsageRecords() }
+
         binding.btnClearData.setOnClickListener {
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle("清空冰箱数据")
@@ -107,6 +114,50 @@ class SettingsFragment : Fragment() {
             }
         }
     }
+
+    private fun showUsageRecords() {
+        val dialogBinding = DialogUsageRecordBinding.inflate(layoutInflater)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("使用记录")
+            .setView(dialogBinding.root)
+            .setNegativeButton("关闭", null)
+            .show()
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val records = fridgeViewModel.loadRecords()
+            val stats = records.usageStats()
+
+            dialogBinding.tvUsageSummary.text =
+                "今天 ${stats.todayCount} 次 · 本周 ${stats.weekCount} 次"
+            dialogBinding.tvUsageTop.text = stats.topFood?.let {
+                "最常消耗：$it（${stats.topFoodCount} 次）"
+            } ?: "最常消耗：暂无"
+
+            dialogBinding.tvUsageEmpty.isVisible = records.isEmpty()
+            dialogBinding.tvUsageCount.text =
+                if (records.isEmpty()) "最近消耗" else "最近消耗（共 ${records.size} 条）"
+
+            val context = requireContext()
+            records.take(MAX_SHOW).forEach { record ->
+                val item = ItemUsageRecordBinding.inflate(
+                    layoutInflater, dialogBinding.llRecords, false
+                )
+                item.tvRecordName.text = record.foodName
+                item.tvRecordTime.text = buildString {
+                    append(DateUtils.format(record.useTime, "MM-dd HH:mm"))
+                    if (record.remark.isNotBlank()) append(" · ").append(record.remark)
+                }
+                item.tvRecordAmount.text = "−${formatNumber(record.useNum)}"
+                item.tvRecordAmount.setTextColor(
+                    ContextCompat.getColor(context, R.color.green_700)
+                )
+                dialogBinding.llRecords.addView(item.root)
+            }
+        }
+    }
+
+    private fun formatNumber(value: Double): String =
+        if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()
 
     private fun updateKeyState(key: String) {
         binding.tvKeyState.text = if (key.isBlank()) {
@@ -141,5 +192,9 @@ class SettingsFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    private companion object {
+        const val MAX_SHOW = 20
     }
 }
