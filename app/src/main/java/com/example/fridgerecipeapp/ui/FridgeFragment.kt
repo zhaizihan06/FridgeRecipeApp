@@ -1,6 +1,7 @@
 package com.example.fridgerecipeapp.ui
 
 import android.app.DatePickerDialog
+import android.graphics.Paint
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -16,14 +17,19 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.fridgerecipeapp.R
 import com.example.fridgerecipeapp.databinding.DialogFoodBinding
+import com.example.fridgerecipeapp.databinding.DialogShoppingListBinding
 import com.example.fridgerecipeapp.databinding.FragmentFridgeBinding
+import com.example.fridgerecipeapp.databinding.ItemShoppingBinding
 import com.example.fridgerecipeapp.entity.FridgeFood
+import com.example.fridgerecipeapp.entity.ShoppingItem
 import com.example.fridgerecipeapp.ui.adapter.FoodAdapter
 import com.example.fridgerecipeapp.util.DateUtils
+import com.example.fridgerecipeapp.util.ShelfLife
 import com.example.fridgerecipeapp.viewmodel.AppViewModelFactory
 import com.example.fridgerecipeapp.viewmodel.FoodFilter
 import com.example.fridgerecipeapp.viewmodel.FridgeViewModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -75,6 +81,7 @@ class FridgeFragment : Fragment() {
         }
 
         binding.fabAdd.setOnClickListener { showFoodDialog(null) }
+        binding.btnShopping.setOnClickListener { showShoppingDialog() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -89,6 +96,13 @@ class FridgeFragment : Fragment() {
                         binding.tvTotal.text = summary.total.toString()
                         binding.tvUrgent.text = summary.urgent.toString()
                         binding.tvExpired.text = summary.expired.toString()
+                    }
+                }
+                launch {
+                    viewModel.shoppingItems.collect { items ->
+                        val pending = items.count { !it.done }
+                        binding.tvShoppingCount.text =
+                            if (pending > 0) "清单 $pending" else "清单"
                     }
                 }
                 launch {
@@ -200,8 +214,81 @@ class FridgeFragment : Fragment() {
             .show()
     }
 
-    private fun confirmDelete(food: FridgeFood) {
-        MaterialAlertDialogBuilder(requireContext())
+    /** 买菜清单弹窗：手输添加、勾选已买、一键入库 */
+    private fun showShoppingDialog() {
+        val dialogBinding = DialogShoppingListBinding.inflate(layoutInflater)
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle("买菜清单")
+            .setView(dialogBinding.root)
+            .setNegativeButton("关闭", null)
+            .create()
+
+        fun submitInput() {
+            val name = dialogBinding.etShoppingName.text?.toString()?.trim().orEmpty()
+            if (name.isBlank()) {
+                dialogBinding.tilShoppingName.error = "请填写食材名称"
+                return
+            }
+            dialogBinding.tilShoppingName.error = null
+            viewModel.addToShopping(listOf(name))
+            dialogBinding.etShoppingName.setText("")
+        }
+
+        dialogBinding.btnAddShopping.setOnClickListener { submitInput() }
+        dialogBinding.etShoppingName.setOnEditorActionListener { _, _, _ ->
+            submitInput()
+            true
+        }
+        dialogBinding.btnMoveBought.setOnClickListener { viewModel.moveBoughtToFridge() }
+        dialogBinding.btnClearBought.setOnClickListener { viewModel.clearBought() }
+
+        var job: Job? = null
+        dialog.setOnDismissListener { job?.cancel() }
+        dialog.show()
+
+        // 必须等弹窗显示后再收集，否则首帧会被 isShowing 挡掉
+        job = viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.shoppingItems.collect { items ->
+                if (dialog.isShowing) renderShopping(dialogBinding, items)
+            }
+        }
+    }
+
+    private fun renderShopping(
+        dialogBinding: DialogShoppingListBinding,
+        items: List<ShoppingItem>
+    ) {
+        val pending = items.count { !it.done }
+        val bought = items.size - pending
+        dialogBinding.tvShoppingSummary.text = "待买 $pending 项 · 已买到 $bought 项"
+        dialogBinding.tvShoppingEmpty.visibility =
+            if (items.isEmpty()) View.VISIBLE else View.GONE
+        dialogBinding.btnMoveBought.isEnabled = bought > 0
+        dialogBinding.llShoppingItems.removeAllViews()
+
+        items.forEach { item ->
+            val row = ItemShoppingBinding.inflate(
+                layoutInflater, dialogBinding.llShoppingItems, false
+            )
+            row.tvShoppingName.text = item.name
+            row.tvShoppingName.paintFlags = if (item.done) {
+                row.tvShoppingName.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            } else {
+                row.tvShoppingName.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+            }
+            val days = ShelfLife.defaultDays(item.name)
+            row.tvShoppingSource.text =
+                "${item.source} · ${ShelfLife.guessCategory(item.name)}，约 $days 天"
+            row.cbShopping.isChecked = item.done
+            row.cbShopping.setOnCheckedChangeListener { _, checked ->
+                if (checked != item.done) viewModel.toggleShopping(item)
+            }
+            row.btnDeleteShopping.setOnClickListener { viewModel.deleteShopping(item) }
+            dialogBinding.llShoppingItems.addView(row.root)
+        }
+    }
+
+    private fun confirmDelete(food: FridgeFood) {        MaterialAlertDialogBuilder(requireContext())
             .setTitle("删除食材")
             .setMessage("确定要从冰箱中删除「${food.foodName}」吗？")
             .setNegativeButton("取消", null)

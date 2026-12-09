@@ -9,14 +9,22 @@ import com.example.fridgerecipeapp.dao.FavoriteRecipeDao
 import com.example.fridgerecipeapp.dao.FoodUsedRecordDao
 import com.example.fridgerecipeapp.dao.FridgeFoodDao
 import com.example.fridgerecipeapp.dao.RecipeDao
+import com.example.fridgerecipeapp.dao.ShoppingDao
 import com.example.fridgerecipeapp.entity.FavoriteRecipe
 import com.example.fridgerecipeapp.entity.FoodUsedRecord
 import com.example.fridgerecipeapp.entity.FridgeFood
 import com.example.fridgerecipeapp.entity.Recipe
+import com.example.fridgerecipeapp.entity.ShoppingItem
 
 @Database(
-    entities = [FridgeFood::class, Recipe::class, FavoriteRecipe::class, FoodUsedRecord::class],
-    version = 1,
+    entities = [
+        FridgeFood::class,
+        Recipe::class,
+        FavoriteRecipe::class,
+        FoodUsedRecord::class,
+        ShoppingItem::class
+    ],
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -26,6 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun recipeDao(): RecipeDao
     abstract fun favoriteRecipeDao(): FavoriteRecipeDao
     abstract fun foodUsedRecordDao(): FoodUsedRecordDao
+    abstract fun shoppingDao(): ShoppingDao
 
     companion object {
         @Volatile

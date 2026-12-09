@@ -16,7 +16,11 @@ class FridgeApp : Application() {
         super.onCreate()
 
         val db = AppDatabase.getInstance(this)
-        val repository = FridgeRepository(db.fridgeFoodDao(), db.foodUsedRecordDao())
+        val repository = FridgeRepository(
+            db.fridgeFoodDao(),
+            db.foodUsedRecordDao(),
+            db.shoppingDao()
+        )
 
         // 把数据源注册给「通知提醒中心」模块，模块本身不依赖 app，避免循环依赖
         ReminderRegistry.dataSource = object : ReminderDataSource {

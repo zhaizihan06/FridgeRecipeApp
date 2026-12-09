@@ -23,6 +23,7 @@ import com.example.fridgerecipeapp.ui.adapter.RecipeAdapter
 import com.example.fridgerecipeapp.util.Prefs
 import com.example.fridgerecipeapp.viewmodel.AiState
 import com.example.fridgerecipeapp.viewmodel.AppViewModelFactory
+import com.example.fridgerecipeapp.viewmodel.FridgeViewModel
 import com.example.fridgerecipeapp.viewmodel.RecipeViewModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
@@ -33,6 +34,11 @@ class RecipeFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val viewModel: RecipeViewModel by viewModels {
+        AppViewModelFactory(requireActivity().application)
+    }
+
+    /** 只用来把缺失主料写进买菜清单 */
+    private val fridgeViewModel: FridgeViewModel by viewModels {
         AppViewModelFactory(requireActivity().application)
     }
 
@@ -165,13 +171,21 @@ class RecipeFragment : Fragment() {
             "${index + 1}. $step"
         }.joinToString("\n")
 
-        MaterialAlertDialogBuilder(requireContext())
+        val missing = current?.missing.orEmpty()
+
+        val builder = MaterialAlertDialogBuilder(requireContext())
             .setView(dialogBinding.root)
             .setNegativeButton("关闭", null)
             .setPositiveButton(if (isFavorite) "取消收藏" else "收藏") { _, _ ->
                 viewModel.toggleFavorite(recipe)
             }
-            .show()
+
+        if (missing.isNotEmpty()) {
+            builder.setNeutralButton("缺料加清单") { _, _ ->
+                fridgeViewModel.addToShopping(missing, "来自菜谱")
+            }
+        }
+        builder.show()
     }
 
     override fun onDestroyView() {

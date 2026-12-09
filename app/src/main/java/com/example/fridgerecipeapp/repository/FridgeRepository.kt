@@ -2,15 +2,20 @@ package com.example.fridgerecipeapp.repository
 
 import com.example.fridgerecipeapp.dao.FoodUsedRecordDao
 import com.example.fridgerecipeapp.dao.FridgeFoodDao
+import com.example.fridgerecipeapp.dao.ShoppingDao
 import com.example.fridgerecipeapp.entity.FoodUsedRecord
 import com.example.fridgerecipeapp.entity.FridgeFood
+import com.example.fridgerecipeapp.entity.ShoppingItem
+import com.example.fridgerecipeapp.util.DateUtils
+import com.example.fridgerecipeapp.util.ShelfLife
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 
 class FridgeRepository(
     private val fridgeFoodDao: FridgeFoodDao,
-    private val recordDao: FoodUsedRecordDao
+    private val recordDao: FoodUsedRecordDao,
+    private val shoppingDao: ShoppingDao
 ) {
 
     val foods: Flow<List<FridgeFood>> = fridgeFoodDao.observeAll()
@@ -50,4 +55,56 @@ class FridgeRepository(
     }
 
     fun records(): Flow<List<FoodUsedRecord>> = recordDao.getAllRecord()
+
+    // ---------------- 买菜清单 ----------------
+
+    val shoppingItems: Flow<List<ShoppingItem>> = shoppingDao.observeAll()
+
+    /** 批量加入清单，自动跳过已在清单里的同名食材，返回真正新增的条数 */
+    suspend fun addShopping(names: List<String>, source: String = "手动添加"): Int {
+        var added = 0
+        names.map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .forEach { name ->
+                if (shoppingDao.findByName(name) == null) {
+                    shoppingDao.insert(ShoppingItem(name = name, source = source))
+                    added++
+                }
+            }
+        return added
+    }
+
+    suspend fun toggleShopping(item: ShoppingItem) =
+        shoppingDao.update(item.copy(done = !item.done))
+
+    suspend fun deleteShopping(item: ShoppingItem) = shoppingDao.delete(item)
+
+    suspend fun clearBought() = shoppingDao.deleteDone()
+
+    /**
+     * 把已勾选（已买到）的食材放进冰箱：按名称自动推断分类和保质期天数，然后从清单移除。
+     * 返回入库条数。
+     */
+    suspend fun moveBoughtToFridge(): Int {
+        val bought = shoppingDao.getAllOnce().filter { it.done }
+        if (bought.isEmpty()) return 0
+        val inTime = DateUtils.todayStart()
+        bought.forEach { item ->
+            val days = ShelfLife.defaultDays(item.name)
+            fridgeFoodDao.insert(
+                FridgeFood(
+                    foodName = item.name,
+                    category = ShelfLife.guessCategory(item.name),
+                    stockNum = 1.0,
+                    unit = "份",
+                    inTime = inTime,
+                    expireTime = DateUtils.expireFromShelves(inTime, days),
+                    remark = "买菜清单购入"
+                )
+            )
+            shoppingDao.delete(item)
+        }
+        return bought.size
+    }
 }

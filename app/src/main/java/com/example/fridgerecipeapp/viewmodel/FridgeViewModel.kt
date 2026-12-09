@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fridgerecipeapp.entity.FoodUsedRecord
 import com.example.fridgerecipeapp.entity.FridgeFood
+import com.example.fridgerecipeapp.entity.ShoppingItem
 import com.example.fridgerecipeapp.repository.FridgeRepository
 import com.example.fridgerecipeapp.util.ExpiryStatus
 import com.example.fridgerecipeapp.util.expiryStatus
@@ -62,6 +63,10 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
 
+    /** 买菜清单（未买在前） */
+    val shoppingItems: StateFlow<List<ShoppingItem>> = repository.shoppingItems
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     fun consumeMessage() {
         _message.value = null
     }
@@ -109,4 +114,45 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
 
     /** 读取一次全部消耗记录（按使用时间倒序），供「使用记录」弹窗展示 */
     suspend fun loadRecords(): List<FoodUsedRecord> = repository.records().first()
+
+    // ---------------- 买菜清单 ----------------
+
+    fun addToShopping(names: List<String>, source: String = "手动添加") {
+        if (names.isEmpty()) return
+        viewModelScope.launch {
+            val added = repository.addShopping(names, source)
+            _message.value = if (added > 0) {
+                "已加入 $added 项到买菜清单"
+            } else {
+                "这些食材已经在清单里了"
+            }
+        }
+    }
+
+    fun toggleShopping(item: ShoppingItem) {
+        viewModelScope.launch { repository.toggleShopping(item) }
+    }
+
+    fun deleteShopping(item: ShoppingItem) {
+        viewModelScope.launch {
+            repository.deleteShopping(item)
+            _message.value = "已从清单移除「${item.name}」"
+        }
+    }
+
+    fun clearBought() {
+        viewModelScope.launch {
+            repository.clearBought()
+            _message.value = "已清除已买的条目"
+        }
+    }
+
+    /** 已勾选的食材一键入库，自动带出分类和保质期 */
+    fun moveBoughtToFridge() {
+        viewModelScope.launch {
+            val count = repository.moveBoughtToFridge()
+            _message.value =
+                if (count > 0) "已把 $count 项买到的东西放进冰箱" else "先勾选已经买到的食材吧"
+        }
+    }
 }

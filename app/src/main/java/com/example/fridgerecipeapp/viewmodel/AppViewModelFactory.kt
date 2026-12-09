@@ -11,7 +11,11 @@ class AppViewModelFactory(private val application: Application) : ViewModelProvi
 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         val db = AppDatabase.getInstance(application)
-        val fridgeRepository = FridgeRepository(db.fridgeFoodDao(), db.foodUsedRecordDao())
+        val fridgeRepository = FridgeRepository(
+            db.fridgeFoodDao(),
+            db.foodUsedRecordDao(),
+            db.shoppingDao()
+        )
         val recipeRepository =
             RecipeRepository(db.recipeDao(), db.favoriteRecipeDao(), application)
 
