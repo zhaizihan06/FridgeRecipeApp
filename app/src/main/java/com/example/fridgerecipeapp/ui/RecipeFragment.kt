@@ -20,6 +20,7 @@ import com.example.fridgerecipeapp.databinding.FragmentRecipeBinding
 import com.example.fridgerecipeapp.entity.Recipe
 import com.example.fridgerecipeapp.repository.RecipeMatch
 import com.example.fridgerecipeapp.ui.adapter.RecipeAdapter
+import com.example.fridgerecipeapp.util.IngredientMatcher
 import com.example.fridgerecipeapp.util.Prefs
 import com.example.fridgerecipeapp.viewmodel.AiState
 import com.example.fridgerecipeapp.viewmodel.AppViewModelFactory
@@ -164,14 +165,40 @@ class RecipeFragment : Fragment() {
             "${recipe.minutes} 分钟 · ${recipe.difficulty} · ${recipe.category}"
         dialogBinding.tvDetailReason.isVisible = recipe.aiReason.isNotBlank()
         dialogBinding.tvDetailReason.text = "AI 推荐理由：${recipe.aiReason}"
-        dialogBinding.tvDetailAmounts.text = recipe.amounts.ifBlank {
-            recipe.ingredients.joinToString("、")
-        }
         dialogBinding.tvDetailSteps.text = recipe.steps.mapIndexed { index, step ->
             "${index + 1}. $step"
         }.joinToString("\n")
 
-        val missing = current?.missing.orEmpty()
+        // 与列表卡片用同一份匹配结果，保证详情页和卡片口径一致
+        val check = if (current != null) {
+            IngredientMatcher.CheckResult(current.matched, current.missing)
+        } else {
+            IngredientMatcher.check(recipe.ingredients, fridgeViewModel.allFoods.value)
+        }
+        val have = check.available
+        val missing = check.missing
+        val canCook = missing.isEmpty()
+
+        dialogBinding.tvDetailMatch.text = if (canCook) {
+            "食材齐全，现在就能做"
+        } else {
+            "已有 ${have.size}/${recipe.ingredients.size} 样主料，还差 ${missing.size} 样"
+        }
+        dialogBinding.tvDetailMatch.setTextColor(
+            ContextCompat.getColor(requireContext(), if (canCook) R.color.green_700 else R.color.orange_600)
+        )
+        dialogBinding.tvDetailMatch.setBackgroundResource(
+            if (canCook) R.drawable.bg_chip_green else R.drawable.bg_chip_orange
+        )
+
+        dialogBinding.tvDetailHave.isVisible = have.isNotEmpty()
+        dialogBinding.tvDetailHave.text = "家里已有：${have.joinToString("、")}"
+
+        dialogBinding.tvDetailMissing.isVisible = !canCook
+        dialogBinding.tvDetailMissing.text = "还差：${missing.joinToString("、")}"
+
+        dialogBinding.tvDetailAmounts.isVisible = recipe.amounts.isNotBlank()
+        dialogBinding.tvDetailAmounts.text = "用量：${recipe.amounts}"
 
         val builder = MaterialAlertDialogBuilder(requireContext())
             .setView(dialogBinding.root)
@@ -181,7 +208,7 @@ class RecipeFragment : Fragment() {
             }
 
         if (missing.isNotEmpty()) {
-            builder.setNeutralButton("缺料加清单") { _, _ ->
+            builder.setNeutralButton("把 ${missing.size} 样缺料加清单") { _, _ ->
                 fridgeViewModel.addToShopping(missing, "来自菜谱")
             }
         }

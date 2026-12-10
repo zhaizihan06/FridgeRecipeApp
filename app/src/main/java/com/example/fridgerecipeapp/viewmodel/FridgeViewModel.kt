@@ -49,6 +49,10 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** 全部库存（不受搜索/筛选影响），供菜谱匹配使用 */
+    val allFoods: StateFlow<List<FridgeFood>> = repository.foods
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val summary: StateFlow<FridgeSummary> = repository.foods
         .map { list ->
             FridgeSummary(

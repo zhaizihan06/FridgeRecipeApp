@@ -50,12 +50,46 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/tvDetailAmounts"
+            android:id="@+id/tvDetailMatch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="6dp"
+            android:text="食材齐全，现在就能做"
+            android:textColor="@color/green_700"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvDetailHave"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingExtra="3dp"
+            android:text="家里已有：鸡蛋、番茄"
+            android:textColor="@color/green_700"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvDetailMissing"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:lineSpacingExtra="3dp"
-            android:text="番茄2个，鸡蛋3个"
+            android:text="还差：黄瓜"
+            android:textColor="@color/red_600"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvDetailAmounts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingExtra="3dp"
+            android:text="用量：番茄2个，鸡蛋3个"
             android:textColor="@color/gray_600"
             android:textSize="12sp" />
 
