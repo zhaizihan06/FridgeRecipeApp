@@ -85,11 +85,15 @@
             android:orientation="horizontal">
 
             <LinearLayout
+                android:id="@+id/statTotal"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_stat"
+                android:background="@drawable/bg_stat_active"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
                 android:gravity="center"
                 android:orientation="vertical"
                 android:paddingTop="10dp"
@@ -113,12 +117,16 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/statUrgent"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="3dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_stat"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
                 android:gravity="center"
                 android:orientation="vertical"
                 android:paddingTop="10dp"
@@ -142,11 +150,15 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/statExpired"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_stat"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
                 android:gravity="center"
                 android:orientation="vertical"
                 android:paddingTop="10dp"

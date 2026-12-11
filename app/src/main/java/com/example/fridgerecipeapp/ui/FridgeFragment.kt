@@ -30,6 +30,7 @@ import com.example.fridgerecipeapp.viewmodel.FoodFilter
 import com.example.fridgerecipeapp.viewmodel.FridgeViewModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -77,8 +78,14 @@ class FridgeFragment : Fragment() {
                 R.id.chipFresh -> FoodFilter.FRESH
                 else -> FoodFilter.ALL
             }
-            viewModel.setFilter(filter)
+            applyFilter(filter)
+            scrollChipIntoView(checkedIds.firstOrNull() ?: R.id.chipAll)
         }
+
+        // 顶部统计卡也能点：点「在库食材」看全部，点「临期 / 已过期」直接筛出这一类
+        binding.statTotal.setOnClickListener { pickFilter(R.id.chipAll) }
+        binding.statUrgent.setOnClickListener { pickFilter(R.id.chipUrgent) }
+        binding.statExpired.setOnClickListener { pickFilter(R.id.chipExpired) }
 
         binding.fabAdd.setOnClickListener { showFoodDialog(null) }
         binding.btnShopping.setOnClickListener { showShoppingDialog() }
@@ -86,16 +93,15 @@ class FridgeFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.foods.collect { foods ->
+                    // 列表与统计卡来自同一次发射，避免“有数据却显示空态”的时序问题
+                    combine(viewModel.foods, viewModel.summary) { foods, summary ->
+                        foods to summary
+                    }.collect { (foods, summary) ->
                         adapter.submitList(foods)
-                        binding.tvEmpty.visibility = if (foods.isEmpty()) View.VISIBLE else View.GONE
-                    }
-                }
-                launch {
-                    viewModel.summary.collect { summary ->
                         binding.tvTotal.text = summary.total.toString()
                         binding.tvUrgent.text = summary.urgent.toString()
                         binding.tvExpired.text = summary.expired.toString()
+                        renderEmptyState(foods.isEmpty(), summary.total)
                     }
                 }
                 launch {
@@ -114,6 +120,57 @@ class FridgeFragment : Fragment() {
                     }
                 }
             }
+        }
+    }
+
+    private var currentFilter = FoodFilter.ALL
+
+    /** 统一处理筛选：同步 ViewModel、顶部统计卡高亮、列表空态 */
+    private fun applyFilter(filter: FoodFilter) {
+        currentFilter = filter
+        viewModel.setFilter(filter)
+        val active = R.drawable.bg_stat_active
+        val normal = R.drawable.bg_stat
+        binding.statTotal.setBackgroundResource(
+            if (filter == FoodFilter.ALL) active else normal
+        )
+        binding.statUrgent.setBackgroundResource(
+            if (filter == FoodFilter.URGENT) active else normal
+        )
+        binding.statExpired.setBackgroundResource(
+            if (filter == FoodFilter.EXPIRED) active else normal
+        )
+    }
+
+    /** 点统计卡时把对应 chip 选中（复用 chip 的监听逻辑） */
+    private fun pickFilter(chipId: Int) {
+        if (binding.chipGroup.checkedChipId == chipId) {
+            scrollChipIntoView(chipId)
+            return
+        }
+        binding.chipGroup.check(chipId)
+    }
+
+    private fun scrollChipIntoView(chipId: Int) {
+        val chip = binding.chipGroup.findViewById<View>(chipId) ?: return
+        binding.filterScroll.post {
+            binding.filterScroll.smoothScrollTo((chip.left - 32).coerceAtLeast(0), 0)
+        }
+    }
+
+    /** 空态区分：冰箱真空 / 筛选无结果 / 搜索无结果 */
+    private fun renderEmptyState(isEmpty: Boolean, total: Int) {
+        binding.tvEmpty.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        if (!isEmpty) return
+
+        val keyword = binding.etSearch.text?.toString()?.trim().orEmpty()
+        binding.tvEmpty.text = when {
+            keyword.isNotEmpty() -> "没有找到与「$keyword」相关的食材\n换个关键词试试"
+            total == 0 -> "冰箱还是空的\n点右下角 + 添加第一样食材吧"
+            currentFilter == FoodFilter.URGENT -> "没有临期食材\n冰箱里的东西都还新鲜"
+            currentFilter == FoodFilter.EXPIRED -> "没有过期食材\n保存得不错"
+            currentFilter == FoodFilter.FRESH -> "暂时没有新鲜食材"
+            else -> "没有符合条件的食材"
         }
     }
 
