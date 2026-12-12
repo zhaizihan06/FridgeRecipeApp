@@ -31,6 +31,9 @@ class FridgeRepository(
 
     suspend fun deleteAll() = fridgeFoodDao.deleteAll()
 
+    /** 一键清理已过期食材，返回清理条数 */
+    suspend fun deleteExpired(): Int = fridgeFoodDao.deleteExpired(DateUtils.todayStart())
+
     suspend fun getAllOnce(): List<FridgeFood> = fridgeFoodDao.getAllOnce()
 
     suspend fun getExpiringBefore(deadline: Long): List<FridgeFood> =

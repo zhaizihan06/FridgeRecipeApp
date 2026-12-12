@@ -86,6 +86,20 @@ class SettingsFragment : Fragment() {
 
         binding.btnUsageRecord.setOnClickListener { showUsageRecords() }
 
+        binding.btnClearExpired.setOnClickListener {
+            val expired = fridgeViewModel.summary.value.expired
+            if (expired <= 0) {
+                toast("当前没有过期食材，冰箱很干净")
+                return@setOnClickListener
+            }
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("清理过期食材")
+                .setMessage("将删除 $expired 项已过期食材（菜谱、收藏和使用记录不受影响），确定吗？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("清理") { _, _ -> fridgeViewModel.clearExpired() }
+                .show()
+        }
+
         binding.btnClearData.setOnClickListener {
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle("清空冰箱数据")
@@ -101,6 +115,13 @@ class SettingsFragment : Fragment() {
                     fridgeViewModel.summary.collect { summary ->
                         binding.tvDataInfo.text =
                             "当前在库 ${summary.total} 项食材（临期 ${summary.urgent}，过期 ${summary.expired}）"
+                        binding.btnClearExpired.isEnabled = summary.expired > 0
+                        binding.btnClearExpired.alpha = if (summary.expired > 0) 1f else 0.4f
+                        binding.btnClearExpired.text = if (summary.expired > 0) {
+                            "清理过期食材（${summary.expired} 项）"
+                        } else {
+                            "清理过期食材（暂无过期）"
+                        }
                     }
                 }
                 launch {

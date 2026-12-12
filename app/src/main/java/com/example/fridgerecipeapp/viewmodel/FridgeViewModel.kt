@@ -116,6 +116,15 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
         }
     }
 
+    /** 一键清理已过期食材 */
+    fun clearExpired() {
+        viewModelScope.launch {
+            val removed = repository.deleteExpired()
+            _message.value =
+                if (removed > 0) "已清理 $removed 项过期食材" else "没有需要清理的过期食材"
+        }
+    }
+
     /** 读取一次全部消耗记录（按使用时间倒序），供「使用记录」弹窗展示 */
     suspend fun loadRecords(): List<FoodUsedRecord> = repository.records().first()
 

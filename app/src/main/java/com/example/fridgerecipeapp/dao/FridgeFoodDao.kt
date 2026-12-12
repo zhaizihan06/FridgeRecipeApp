@@ -40,4 +40,8 @@ interface FridgeFoodDao {
 
     @Query("DELETE FROM fridge_food")
     suspend fun deleteAll()
+
+    /** 删除所有已过期食材（过期日早于今天零点），返回删除条数 */
+    @Query("DELETE FROM fridge_food WHERE expireTime < :todayStart")
+    suspend fun deleteExpired(todayStart: Long): Int
 }
