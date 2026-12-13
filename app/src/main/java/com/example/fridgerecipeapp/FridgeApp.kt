@@ -5,6 +5,7 @@ import com.example.fridgerecipeapp.database.AppDatabase
 import com.example.fridgerecipeapp.repository.FridgeRepository
 import com.example.fridgerecipeapp.util.DateUtils
 import com.example.fridgerecipeapp.util.Prefs
+import com.example.fridgerecipeapp.util.UrgentDays
 import com.example.module_reminder.ExpiringFood
 import com.example.module_reminder.ReminderDataSource
 import com.example.module_reminder.ReminderRegistry
@@ -35,6 +36,9 @@ class FridgeApp : Application() {
                 }
             }
         }
+
+        UrgentDays.init(Prefs.urgentDays(this))
+        ReminderRegistry.warnDays = Prefs.urgentDays(this)
 
         if (Prefs.reminderEnabled(this)) {
             ReminderScheduler.scheduleDaily(this, Prefs.reminderHour(this))

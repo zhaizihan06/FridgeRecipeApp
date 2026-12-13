@@ -22,6 +22,7 @@ import com.example.fridgerecipeapp.databinding.FragmentSettingsBinding
 import com.example.fridgerecipeapp.databinding.ItemUsageRecordBinding
 import com.example.fridgerecipeapp.util.DateUtils
 import com.example.fridgerecipeapp.util.Prefs
+import com.example.fridgerecipeapp.util.UrgentDays
 import com.example.fridgerecipeapp.util.usageStats
 import com.example.fridgerecipeapp.viewmodel.AppViewModelFactory
 import com.example.fridgerecipeapp.viewmodel.FridgeViewModel
@@ -84,6 +85,9 @@ class SettingsFragment : Fragment() {
 
         binding.btnTestNotify.setOnClickListener { requestNotificationAndTest() }
 
+        updateUrgentDaysLabel(Prefs.urgentDays(requireContext()))
+        binding.btnUrgentDays.setOnClickListener { showUrgentDaysPicker() }
+
         binding.btnUsageRecord.setOnClickListener { showUsageRecords() }
 
         binding.btnClearExpired.setOnClickListener {
@@ -134,6 +138,32 @@ class SettingsFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun updateUrgentDaysLabel(days: Int) {
+        binding.btnUrgentDays.text = "临期判定：$days 天内（点这里修改）"
+    }
+
+    /** 选择「还剩几天算临期」，冰箱页统计/筛选/通知会一起跟着变 */
+    private fun showUrgentDaysPicker() {
+        val options = URGENT_DAY_OPTIONS.map { "$it 天内算临期" }.toTypedArray()
+        val current = Prefs.urgentDays(requireContext())
+        val checked = URGENT_DAY_OPTIONS.indexOf(current).coerceAtLeast(0)
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("临期判定天数")
+            .setSingleChoiceItems(options, checked) { dialog, which ->
+                val days = URGENT_DAY_OPTIONS[which]
+                UrgentDays.set(requireContext(), days)
+                updateUrgentDaysLabel(days)
+                if (Prefs.reminderEnabled(requireContext())) {
+                    ReminderScheduler.scheduleDaily(requireContext(), Prefs.reminderHour(requireContext()))
+                }
+                toast("已改为：$days 天内算临期")
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     private fun showUsageRecords() {
@@ -217,5 +247,6 @@ class SettingsFragment : Fragment() {
 
     private companion object {
         const val MAX_SHOW = 20
+        val URGENT_DAY_OPTIONS = listOf(1, 3, 5, 7)
     }
 }

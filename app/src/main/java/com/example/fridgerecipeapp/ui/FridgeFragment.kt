@@ -93,16 +93,24 @@ class FridgeFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    // 列表与统计卡来自同一次发射，避免“有数据却显示空态”的时序问题
-                    combine(viewModel.foods, viewModel.summary) { foods, summary ->
-                        foods to summary
-                    }.collect { (foods, summary) ->
-                        adapter.submitList(foods)
-                        binding.tvTotal.text = summary.total.toString()
-                        binding.tvUrgent.text = summary.urgent.toString()
-                        binding.tvExpired.text = summary.expired.toString()
-                        renderEmptyState(foods.isEmpty(), summary.total)
-                    }
+                    // 列表、统计卡、临期阈值来自同一次发射，避免“有数据却显示空态”的时序问题
+                    combine(
+                        viewModel.foods,
+                        viewModel.summary,
+                        viewModel.urgentDays
+                    ) { foods, summary, days -> Triple(foods, summary, days) }
+                        .collect { (foods, summary, days) ->
+                            // 阈值变了但数据没变时，DiffUtil 不会重绑，需要手动刷一次
+                            val daysChanged = adapter.urgentDays != days
+                            adapter.urgentDays = days
+                            adapter.submitList(foods) {
+                                if (daysChanged) adapter.notifyDataSetChanged()
+                            }
+                            binding.tvTotal.text = summary.total.toString()
+                            binding.tvUrgent.text = summary.urgent.toString()
+                            binding.tvExpired.text = summary.expired.toString()
+                            renderEmptyState(foods.isEmpty(), summary.total)
+                        }
                 }
                 launch {
                     viewModel.shoppingItems.collect { items ->

@@ -7,13 +7,13 @@ import com.example.fridgerecipeapp.entity.FridgeFood
 import com.example.fridgerecipeapp.entity.ShoppingItem
 import com.example.fridgerecipeapp.repository.FridgeRepository
 import com.example.fridgerecipeapp.util.ExpiryStatus
+import com.example.fridgerecipeapp.util.UrgentDays
 import com.example.fridgerecipeapp.util.expiryStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -36,16 +36,20 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
     private val query = MutableStateFlow("")
     private val filter = MutableStateFlow(FoodFilter.ALL)
 
+    /** 临期判定天数（在「我的」页可调，全局共享，默认 3 天） */
+    private val urgentDaysFlow: StateFlow<Int> = UrgentDays.days
+    val urgentDays: StateFlow<Int> = urgentDaysFlow
+
     val foods: StateFlow<List<FridgeFood>> =
-        combine(repository.foods, query, filter) { list, keyword, currentFilter ->
+        combine(repository.foods, query, filter, urgentDaysFlow) { list, keyword, currentFilter, days ->
             val searched = if (keyword.isBlank()) list else list.filter {
                 it.foodName.contains(keyword, true) || it.category.contains(keyword, true)
             }
             when (currentFilter) {
                 FoodFilter.ALL -> searched
-                FoodFilter.URGENT -> searched.filter { it.expiryStatus() == ExpiryStatus.URGENT }
-                FoodFilter.EXPIRED -> searched.filter { it.expiryStatus() == ExpiryStatus.EXPIRED }
-                FoodFilter.FRESH -> searched.filter { it.expiryStatus() == ExpiryStatus.FRESH }
+                FoodFilter.URGENT -> searched.filter { it.expiryStatus(days) == ExpiryStatus.URGENT }
+                FoodFilter.EXPIRED -> searched.filter { it.expiryStatus(days) == ExpiryStatus.EXPIRED }
+                FoodFilter.FRESH -> searched.filter { it.expiryStatus(days) == ExpiryStatus.FRESH }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -53,13 +57,13 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
     val allFoods: StateFlow<List<FridgeFood>> = repository.foods
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val summary: StateFlow<FridgeSummary> = repository.foods
-        .map { list ->
+    val summary: StateFlow<FridgeSummary> =
+        combine(repository.foods, urgentDaysFlow) { list, days ->
             FridgeSummary(
                 total = list.size,
-                urgent = list.count { it.expiryStatus() == ExpiryStatus.URGENT },
-                expired = list.count { it.expiryStatus() == ExpiryStatus.EXPIRED },
-                fresh = list.count { it.expiryStatus() == ExpiryStatus.FRESH }
+                urgent = list.count { it.expiryStatus(days) == ExpiryStatus.URGENT },
+                expired = list.count { it.expiryStatus(days) == ExpiryStatus.EXPIRED },
+                fresh = list.count { it.expiryStatus(days) == ExpiryStatus.FRESH }
             )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FridgeSummary())

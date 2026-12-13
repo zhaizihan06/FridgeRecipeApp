@@ -17,15 +17,16 @@ class ExpiryReminderWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val source = ReminderRegistry.dataSource ?: return@withContext Result.success()
+        val warnDays = ReminderRegistry.warnDays.coerceIn(1, 7)
 
-        val foods = runCatching { source.getExpiringFoods(WARN_DAYS) }.getOrElse { return@withContext Result.success() }
+        val foods = runCatching { source.getExpiringFoods(warnDays) }.getOrElse { return@withContext Result.success() }
         if (foods.isEmpty()) {
             ReminderManager(applicationContext).cancel()
             return@withContext Result.success()
         }
 
         val expired = foods.filter { it.daysLeft < 0 }
-        val warning = foods.filter { it.daysLeft in 0..WARN_DAYS }
+        val warning = foods.filter { it.daysLeft in 0..warnDays }
         val names = foods.sortedBy { it.daysLeft }.take(3).joinToString("、") { it.name }
         val title = when {
             expired.isNotEmpty() -> "有 ${expired.size} 种食材已经过期"
@@ -41,9 +42,5 @@ class ExpiryReminderWorker(
             ReminderManager(applicationContext).showReminderNotification(title, content)
         }
         Result.success()
-    }
-
-    companion object {
-        const val WARN_DAYS = 3
     }
 }

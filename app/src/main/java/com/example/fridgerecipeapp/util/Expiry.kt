@@ -11,11 +11,11 @@ enum class ExpiryStatus(val label: String) {
 
 fun FridgeFood.daysLeft(): Int = DateUtils.daysLeft(expireTime)
 
-fun FridgeFood.expiryStatus(): ExpiryStatus {
+fun FridgeFood.expiryStatus(urgentDays: Int = URGENT_DAYS): ExpiryStatus {
     val days = daysLeft()
     return when {
         days < 0 -> ExpiryStatus.EXPIRED
-        days <= URGENT_DAYS -> ExpiryStatus.URGENT
+        days <= urgentDays -> ExpiryStatus.URGENT
         else -> ExpiryStatus.FRESH
     }
 }

@@ -12,12 +12,16 @@ import com.example.fridgerecipeapp.databinding.ItemFoodBinding
 import com.example.fridgerecipeapp.entity.FridgeFood
 import com.example.fridgerecipeapp.util.DateUtils
 import com.example.fridgerecipeapp.util.ExpiryStatus
+import com.example.fridgerecipeapp.util.URGENT_DAYS
 import com.example.fridgerecipeapp.util.daysLeft
 import com.example.fridgerecipeapp.util.expiryStatus
 
 class FoodAdapter(
     private val listener: Listener
 ) : ListAdapter<FridgeFood, FoodAdapter.FoodViewHolder>(DIFF) {
+
+    /** 与「我的」页设置保持一致的临期判定天数 */
+    var urgentDays: Int = URGENT_DAYS
 
     interface Listener {
         fun onClick(item: FridgeFood)
@@ -46,12 +50,13 @@ class FoodAdapter(
                 "入库 ${DateUtils.format(item.inTime)} · 到期 ${DateUtils.format(item.expireTime)}"
 
             val days = item.daysLeft()
-            binding.tvStatus.text = when (item.expiryStatus()) {
+            val status = item.expiryStatus(urgentDays)
+            binding.tvStatus.text = when (status) {
                 ExpiryStatus.EXPIRED -> "已过期 ${-days} 天"
                 ExpiryStatus.URGENT -> if (days == 0) "临期 · 今天到期" else "临期 · 还剩 $days 天"
                 ExpiryStatus.FRESH -> "新鲜 · 还剩 $days 天"
             }
-            val (background, textColor) = when (item.expiryStatus()) {
+            val (background, textColor) = when (status) {
                 ExpiryStatus.EXPIRED -> R.drawable.bg_chip_red to R.color.red_600
                 ExpiryStatus.URGENT -> R.drawable.bg_chip_orange to R.color.orange_600
                 ExpiryStatus.FRESH -> R.drawable.bg_chip_green to R.color.green_700
