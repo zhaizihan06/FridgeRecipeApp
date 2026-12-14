@@ -24,9 +24,11 @@ import com.example.fridgerecipeapp.entity.FridgeFood
 import com.example.fridgerecipeapp.entity.ShoppingItem
 import com.example.fridgerecipeapp.ui.adapter.FoodAdapter
 import com.example.fridgerecipeapp.util.DateUtils
+import com.example.fridgerecipeapp.util.FridgeHealth
 import com.example.fridgerecipeapp.util.ShelfLife
 import com.example.fridgerecipeapp.viewmodel.AppViewModelFactory
 import com.example.fridgerecipeapp.viewmodel.FoodFilter
+import com.example.fridgerecipeapp.viewmodel.FridgeSummary
 import com.example.fridgerecipeapp.viewmodel.FridgeViewModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Job
@@ -109,6 +111,7 @@ class FridgeFragment : Fragment() {
                             binding.tvTotal.text = summary.total.toString()
                             binding.tvUrgent.text = summary.urgent.toString()
                             binding.tvExpired.text = summary.expired.toString()
+                            renderHealth(summary)
                             renderEmptyState(foods.isEmpty(), summary.total)
                         }
                 }
@@ -163,6 +166,23 @@ class FridgeFragment : Fragment() {
         val chip = binding.chipGroup.findViewById<View>(chipId) ?: return
         binding.filterScroll.post {
             binding.filterScroll.smoothScrollTo((chip.left - 32).coerceAtLeast(0), 0)
+        }
+    }
+
+    /** 冰箱健康度：分数 + 进度条 + 一句建议，点一下直接跳到有问题的那些食材 */
+    private fun renderHealth(summary: FridgeSummary) {
+        val health = FridgeHealth.of(summary.total, summary.urgent, summary.expired)
+        binding.tvHealthScore.text = health.score.toString()
+        binding.pbHealth.progress = health.score
+        binding.tvHealthLabel.text = "冰箱健康度 · ${health.label}"
+        binding.tvHealthTip.text = health.tip
+        binding.cardHealth.setOnClickListener {
+            when {
+                summary.total == 0 -> pickFilter(R.id.chipAll)
+                summary.expired > 0 -> pickFilter(R.id.chipExpired)
+                summary.urgent > 0 -> pickFilter(R.id.chipUrgent)
+                else -> pickFilter(R.id.chipAll)
+            }
         }
     }
 
