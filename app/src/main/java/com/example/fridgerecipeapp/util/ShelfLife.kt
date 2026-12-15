@@ -48,4 +48,21 @@ object ShelfLife {
     }
 
     private fun List<String>.containsMatch(name: String) = any { name.contains(it) }
+
+    /** 按分类给出建议保质期天数；识别不了返回 null */
+    fun daysForCategory(category: String): Int? {
+        val c = category.trim()
+        if (c.isEmpty()) return null
+        return when {
+            c.contains("蔬菜") || c.contains("菜") -> 5
+            c.contains("肉") -> 3
+            c.contains("水产") || c.contains("海鲜") || c.contains("鱼") -> 2
+            c.contains("蛋") || c.contains("奶") || c.contains("乳") -> 7
+            c.contains("水果") -> 7
+            c.contains("主食") || c.contains("米") || c.contains("面") -> 180
+            c.contains("调料") -> 180
+            c.contains("冷冻") || c.contains("冻") -> 90
+            else -> null
+        }
+    }
 }

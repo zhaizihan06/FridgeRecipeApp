@@ -215,12 +215,45 @@ class FridgeFragment : Fragment() {
         dialogBinding.etShelf.setText(shelfDays.toString())
         dialogBinding.etRemark.setText(food?.remark.orEmpty())
 
+        // 手动改过保质期后就不再被分类建议覆盖
+        var shelfTouched = food != null
+        var settingShelf = false
+
         fun updatePreview() {
             val days = dialogBinding.etShelf.text?.toString()?.toIntOrNull() ?: shelfDays
             val expire = DateUtils.expireFromShelves(inTime, days)
             dialogBinding.tvExpirePreview.text = "预计过期日期：${DateUtils.format(expire)}"
         }
+
+        fun setShelf(days: Int) {
+            settingShelf = true
+            dialogBinding.etShelf.setText(days.toString())
+            settingShelf = false
+            shelfDays = days
+            updatePreview()
+        }
+
+        /** 分类 → 建议保质期：给出可点的建议，新增且未手改时直接填入 */
+        fun refreshShelfHint() {
+            val category = dialogBinding.etCategory.text?.toString()?.trim().orEmpty()
+            val suggest = ShelfLife.daysForCategory(category)
+            if (suggest == null) {
+                dialogBinding.tvShelfHint.text =
+                    "填写分类后这里会给出建议（蔬菜 5 / 肉类 3 / 蛋奶 7）"
+                dialogBinding.tvShelfHint.isClickable = false
+                dialogBinding.tvShelfHint.setOnClickListener(null)
+                return
+            }
+            dialogBinding.tvShelfHint.text = "「$category」通常可存 $suggest 天 · 点这里填入"
+            dialogBinding.tvShelfHint.isClickable = true
+            dialogBinding.tvShelfHint.setOnClickListener { setShelf(suggest) }
+            if (!shelfTouched) setShelf(suggest)
+        }
+
         updatePreview()
+        refreshShelfHint()
+
+        dialogBinding.etCategory.doAfterTextChanged { refreshShelfHint() }
 
         dialogBinding.etInTime.setOnClickListener {
             val calendar = Calendar.getInstance().apply { timeInMillis = inTime }
@@ -241,7 +274,10 @@ class FridgeFragment : Fragment() {
             ).show()
         }
 
-        dialogBinding.etShelf.doAfterTextChanged { updatePreview() }
+        dialogBinding.etShelf.doAfterTextChanged {
+            if (!settingShelf) shelfTouched = true
+            updatePreview()
+        }
 
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(if (food == null) "添加食材" else "编辑食材")

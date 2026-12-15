@@ -118,6 +118,18 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/tvShelfHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="4dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:text="填写分类后这里会给出建议保质期"
+            android:textColor="@color/green_700"
+            android:textSize="12sp" />
+
+        <TextView
             android:id="@+id/tvExpirePreview"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
