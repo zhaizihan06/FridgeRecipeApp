@@ -36,6 +36,10 @@ class FridgeRepository(
 
     suspend fun getAllOnce(): List<FridgeFood> = fridgeFoodDao.getAllOnce()
 
+    /** 入库前查重：冰箱里是否已有同名食材（返回最早到期那条） */
+    suspend fun findDuplicate(name: String): FridgeFood? =
+        fridgeFoodDao.findByName(name.trim())
+
     suspend fun getExpiringBefore(deadline: Long): List<FridgeFood> =
         fridgeFoodDao.getExpiringBefore(deadline)
 

@@ -313,11 +313,45 @@ class FridgeFragment : Fragment() {
                         remark = dialogBinding.etRemark.text?.toString()?.trim().orEmpty(),
                         addedTime = food?.addedTime ?: System.currentTimeMillis()
                     )
-                    viewModel.save(entity, food != null)
-                    dialog.dismiss()
+                    if (food != null) {
+                        viewModel.save(entity, true)
+                        dialog.dismiss()
+                        return@setOnClickListener
+                    }
+
+                    // 新增时查重：同名且同单位才提示合并（单位不同视为不同规格）
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val duplicate = viewModel.findDuplicate(entity.foodName)
+                        if (duplicate != null && duplicate.unit == entity.unit) {
+                            dialog.dismiss()
+                            confirmMerge(duplicate, entity)
+                        } else {
+                            viewModel.save(entity, false)
+                            dialog.dismiss()
+                        }
+                    }
                 }
         }
         dialog.show()
+    }
+
+    /** 同名食材二次确认：合并数量 / 分开保存 */
+    private fun confirmMerge(existing: FridgeFood, adding: FridgeFood) {
+        val existNum = FoodAdapter.formatNumber(existing.stockNum)
+        val addNum = FoodAdapter.formatNumber(adding.stockNum)
+        val total = FoodAdapter.formatNumber(existing.stockNum + adding.stockNum)
+        val earlier = if (existing.expireTime <= adding.expireTime) existing else adding
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("冰箱里已有「${existing.foodName}」")
+            .setMessage(
+                "现在有 $existNum ${existing.unit}，到期 ${DateUtils.format(existing.expireTime)}\n" +
+                    "本次要加 $addNum ${adding.unit}，到期 ${DateUtils.format(adding.expireTime)}\n\n" +
+                    "合并后为 $total ${existing.unit}，到期按较早的 ${DateUtils.format(earlier.expireTime)} 计算。"
+            )
+            .setPositiveButton("合并数量") { _, _ -> viewModel.mergeInto(existing, adding) }
+            .setNeutralButton("分开保存") { _, _ -> viewModel.save(adding, false) }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     private fun showConsumeDialog(food: FridgeFood) {

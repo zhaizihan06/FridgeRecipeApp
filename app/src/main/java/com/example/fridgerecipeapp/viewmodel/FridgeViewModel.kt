@@ -99,6 +99,28 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
         }
     }
 
+    /** 新增前查重：冰箱里已有同名食材则返回它（最早到期那条） */
+    suspend fun findDuplicate(name: String): FridgeFood? = repository.findDuplicate(name)
+
+    /**
+     * 把新买的同名食材并进已有那条：数量相加，到期日取较早的一个，
+     * 分类/单位以这次填写的为准。
+     */
+    fun mergeInto(existing: FridgeFood, adding: FridgeFood) {
+        viewModelScope.launch {
+            val merged = existing.copy(
+                category = adding.category,
+                unit = adding.unit,
+                stockNum = existing.stockNum + adding.stockNum,
+                expireTime = minOf(existing.expireTime, adding.expireTime)
+            )
+            repository.update(merged)
+            _message.value = "已合并：${merged.foodName} 共 ${
+                "%.1f".format(merged.stockNum).trimEnd('0').trimEnd('.')
+            } ${merged.unit}"
+        }
+    }
+
     fun delete(food: FridgeFood) {
         viewModelScope.launch {
             repository.delete(food)
