@@ -124,7 +124,14 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
     fun delete(food: FridgeFood) {
         viewModelScope.launch {
             repository.delete(food)
-            _message.value = "已删除「${food.foodName}」"
+        }
+    }
+
+    /** 撤销删除：把原记录原样（含入库/到期时间）写回冰箱 */
+    fun restore(food: FridgeFood) {
+        viewModelScope.launch {
+            repository.insert(food)
+            _message.value = "已恢复「${food.foodName}」"
         }
     }
 

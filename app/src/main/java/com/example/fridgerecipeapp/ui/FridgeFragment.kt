@@ -31,6 +31,7 @@ import com.example.fridgerecipeapp.viewmodel.FoodFilter
 import com.example.fridgerecipeapp.viewmodel.FridgeSummary
 import com.example.fridgerecipeapp.viewmodel.FridgeViewModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -447,7 +448,21 @@ class FridgeFragment : Fragment() {
             .setTitle("删除食材")
             .setMessage("确定要从冰箱中删除「${food.foodName}」吗？")
             .setNegativeButton("取消", null)
-            .setPositiveButton("删除") { _, _ -> viewModel.delete(food) }
+            .setPositiveButton("删除") { _, _ ->
+                viewModel.delete(food)
+                showUndoDelete(food)
+            }
+            .show()
+    }
+
+    /** 删除后给一个撤销入口，误删不用重新录入 */
+    private fun showUndoDelete(food: FridgeFood) {
+        Snackbar.make(
+            binding.root,
+            "已删除「${food.foodName}」",
+            Snackbar.LENGTH_LONG
+        ).setAction("撤销") { viewModel.restore(food) }
+            .setAnchorView(binding.fabAdd)
             .show()
     }
 
