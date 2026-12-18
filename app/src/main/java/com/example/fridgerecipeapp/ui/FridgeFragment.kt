@@ -14,7 +14,9 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.example.fridgerecipeapp.R
 import com.example.fridgerecipeapp.databinding.DialogFoodBinding
 import com.example.fridgerecipeapp.databinding.DialogShoppingListBinding
@@ -69,6 +71,25 @@ class FridgeFragment : Fragment() {
 
         binding.recyclerFoods.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerFoods.adapter = adapter
+
+        ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+            0,
+            ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
+        ) {
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ) = false
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                val position = viewHolder.bindingAdapterPosition
+                if (position == RecyclerView.NO_POSITION) return
+                val food = adapter.currentList.getOrNull(position) ?: return
+                viewModel.delete(food)
+                showUndoDelete(food)
+            }
+        }).attachToRecyclerView(binding.recyclerFoods)
 
         binding.etSearch.doOnTextChanged { text, _, _, _ ->
             viewModel.setQuery(text?.toString().orEmpty())
@@ -444,7 +465,8 @@ class FridgeFragment : Fragment() {
         }
     }
 
-    private fun confirmDelete(food: FridgeFood) {        MaterialAlertDialogBuilder(requireContext())
+    private fun confirmDelete(food: FridgeFood) {
+        MaterialAlertDialogBuilder(requireContext())
             .setTitle("删除食材")
             .setMessage("确定要从冰箱中删除「${food.foodName}」吗？")
             .setNegativeButton("取消", null)
