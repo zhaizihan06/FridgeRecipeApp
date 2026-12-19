@@ -25,6 +25,7 @@
 | 自选 F | 入库查重 · 同名合并 | ✅ | 新增食材时若冰箱里已有同名同单位食材，弹「冰箱里已有「Milk」」确认框，列出双方数量与到期日并算出合并结果；「合并数量」把库存相加、到期日取较早的一天（不会因为新买的多而把快坏的推后），「分开保存」仍保留两条，单位不同视为不同规格不打扰 |
 | 自选 G | 删除可撤销 | ✅ | 删除食材后底部 Snackbar 给出「撤销」，点一下把原记录连同原入库时间、到期日一起写回，误删不用重新录入；同时把原来“已删除”的 Toast 收进 Snackbar，反馈只出现一次 |
 | 自选 H | 左滑删除（手势） | ✅ | 用 `ItemTouchHelper` 给列表加左右滑动删除，滑走即删除并弹出同一个「撤销」Snackbar，右键「⋮ → 删除」（带二次确认）和左滑两条入口最终走同一条删除/撤销链路 |
+| 自选 I | 食材排序切换 | ✅ | 搜索框右侧排序按钮，点一下在「到期优先（默认）/ 最近入库 / 名称排序」间循环，Toast 提示当前规则；排序在筛选与搜索结果内部生效（不影响顶部统计与健康度），三种规则都用 `sortedBy` 在 ViewModel 里算，UI 只负责转发点击 |
 | 伴生 P3 | 通知提醒中心（独立 Module） | ✅ | `module_reminder` 不依赖 app，通过 `ReminderRegistry` 由宿主注入数据源；WorkManager 每日巡检，把临期/过期食材汇总成一条通知，点击跳回应用；提供“立即生成一条提醒（测试）” |
 | 额外 | 工程可交付性 | ✅ | 双模块 Gradle 工程、Material 3 主题、ViewBinding、APK 可直接安装到模拟器 |
 
@@ -130,6 +131,13 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb shell am start -n com.example.fridgerecipeapp/.ui.MainActivity
 ```
 
+模拟器排查（画面全黑但 app 其实在跑时）：
+
+- 先确认 app 活着：`adb shell pidof com.example.fridgerecipeapp`，有 PID 就说明没崩。
+- 黑屏多半是设备灭屏/锁屏：`adb shell input keyevent KEYCODE_WAKEUP` 再 `adb shell input keyevent 82`，画面立刻恢复。
+- 渲染用 `-gpu host` 最稳（AVD `config.ini` 已固定 `hw.gpu.mode=host`）；`swiftshader_indirect` 在 CPU 吃紧时容易出现黑屏/白屏。
+- Studio 构建报 `AAPT2 Daemon startup failed / Process unexpectedly exit` 是内存不足，把 `gradle.properties` 的 `-Xmx` 降到 512m、关掉模拟器再构建即可。
+
 工程约定（改版本前务必看）：
 
 - `AGP 9.3.0` 内置 Kotlin，**不要再 apply `org.jetbrains.kotlin.android`**，也不要写 `kotlin { compilerOptions }`，否则报 `Cannot add extension with name 'kotlin'`。
@@ -171,6 +179,11 @@ adb shell am start -n com.example.fridgerecipeapp/.ui.MainActivity
 | 自选 H 左滑删除 | 把「西红柿」卡片从右往左滑走 | 条目立即消失，在库 3→2、已过期 2→1，底部弹「已删除「西红柿」· 撤销」 |
 | 自选 H 滑动撤销 | 左滑删掉后点 Snackbar 的「撤销」 | 提示“已恢复「西红柿」”，条目带原入库 12-12 / 到期 12-17 回到原位，在库恢复 3 |
 | 自选 H Studio 运行 | 在 Android Studio 点 Run 部署到 Medium Phone | Gradle 构建通过、DeltaInstall 成功、app 自动启动；再左滑「西红柿」同样在库 3→2、健康度 52→72、弹「已删除「西红柿」· 撤销」 |
+| 自选 I 默认到期排序 | 打开冰箱页 | 顺序为酸奶（到期 12-14）→ 西红柿（12-17）→ Milk（12-21），最早到期排最前 |
+| 自选 I 最近入库 | 点搜索框右侧排序按钮 | Toast「排序：最近入库」，Milk（入库 12-16）升到第一，酸奶与西红柿（均 12-12）保持原相对顺序 |
+| 自选 I 名称排序 | 再点一次排序按钮 | Toast「排序：名称排序」，顺序变为 Milk → 西红柿 → 酸奶（按名称字母/字符升序） |
+| 自选 I 循环回落 | 第三次点排序按钮 | Toast「排序：到期优先」，列表回到酸奶 → 西红柿 → Milk；排序在「已过期」筛选下也不影响筛选结果本身 |
+| 自选 I Studio 运行 | Studio 点 Run 部署到 Medium Phone（`-gpu host`） | Gradle 构建成功、Deploy APK 成功，模拟器窗口内界面完整显示，排序按钮位于搜索框右侧，三次点击顺序与 Toast 均正确 |
 | AI 无 Key | 未配置 Key 点“用 AI 生成菜谱” | 弹窗提示去「我的」填写，本地推荐仍可用 |
 | AI 有 Key | 填测试 Key 调 DeepSeek | 真实请求发出，返回 HTTP 401 并在卡片中文提示“Authentication Fails…”，未崩溃（换成有效 Key 即出菜谱） |
 | P3 通知 | 我的 → 立即生成一条提醒（测试） | 通知栏出现“有 1 种食材即将过期：已过期 0 项，临期 1 项：Milk…” |

@@ -95,6 +95,11 @@ class FridgeFragment : Fragment() {
             viewModel.setQuery(text?.toString().orEmpty())
         }
 
+        binding.btnSort.setOnClickListener {
+            val next = viewModel.cycleSort()
+            Toast.makeText(requireContext(), "排序：${next.label}", Toast.LENGTH_SHORT).show()
+        }
+
         binding.chipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
             val filter = when (checkedIds.firstOrNull()) {
                 R.id.chipUrgent -> FoodFilter.URGENT

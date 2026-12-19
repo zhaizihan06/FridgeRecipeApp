@@ -24,6 +24,12 @@ enum class FoodFilter(val label: String) {
     FRESH("新鲜")
 }
 
+enum class FoodSort(val label: String) {
+    EXPIRY("到期优先"),
+    ADDED("最近入库"),
+    NAME("名称排序")
+}
+
 data class FridgeSummary(
     val total: Int = 0,
     val urgent: Int = 0,
@@ -35,21 +41,28 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
 
     private val query = MutableStateFlow("")
     private val filter = MutableStateFlow(FoodFilter.ALL)
+    private val sort = MutableStateFlow(FoodSort.EXPIRY)
+    val currentSort: StateFlow<FoodSort> = sort
 
     /** 临期判定天数（在「我的」页可调，全局共享，默认 3 天） */
     private val urgentDaysFlow: StateFlow<Int> = UrgentDays.days
     val urgentDays: StateFlow<Int> = urgentDaysFlow
 
     val foods: StateFlow<List<FridgeFood>> =
-        combine(repository.foods, query, filter, urgentDaysFlow) { list, keyword, currentFilter, days ->
+        combine(repository.foods, query, filter, urgentDaysFlow, sort) { list, keyword, currentFilter, days, currentSort ->
             val searched = if (keyword.isBlank()) list else list.filter {
                 it.foodName.contains(keyword, true) || it.category.contains(keyword, true)
             }
-            when (currentFilter) {
+            val filtered = when (currentFilter) {
                 FoodFilter.ALL -> searched
                 FoodFilter.URGENT -> searched.filter { it.expiryStatus(days) == ExpiryStatus.URGENT }
                 FoodFilter.EXPIRED -> searched.filter { it.expiryStatus(days) == ExpiryStatus.EXPIRED }
                 FoodFilter.FRESH -> searched.filter { it.expiryStatus(days) == ExpiryStatus.FRESH }
+            }
+            when (currentSort) {
+                FoodSort.EXPIRY -> filtered.sortedBy { it.expireTime }
+                FoodSort.ADDED -> filtered.sortedByDescending { it.addedTime }
+                FoodSort.NAME -> filtered.sortedBy { it.foodName.lowercase() }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -85,6 +98,16 @@ class FridgeViewModel(private val repository: FridgeRepository) : ViewModel() {
 
     fun setFilter(value: FoodFilter) {
         filter.value = value
+    }
+
+    fun cycleSort(): FoodSort {
+        val next = when (sort.value) {
+            FoodSort.EXPIRY -> FoodSort.ADDED
+            FoodSort.ADDED -> FoodSort.NAME
+            FoodSort.NAME -> FoodSort.EXPIRY
+        }
+        sort.value = next
+        return next
     }
 
     fun save(food: FridgeFood, isEdit: Boolean) {
