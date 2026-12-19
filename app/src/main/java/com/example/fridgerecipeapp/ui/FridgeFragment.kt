@@ -150,6 +150,7 @@ class FridgeFragment : Fragment() {
                             binding.tvUrgent.text = summary.urgent.toString()
                             binding.tvExpired.text = summary.expired.toString()
                             renderHealth(summary)
+                            renderChipCounts(summary)
                             renderEmptyState(foods.isEmpty(), summary.total)
                         }
                 }
@@ -223,6 +224,14 @@ class FridgeFragment : Fragment() {
                 else -> pickFilter(R.id.chipAll)
             }
         }
+    }
+
+    /** 筛选标签上带数量，一眼能看出每类有多少样 */
+    private fun renderChipCounts(summary: FridgeSummary) {
+        binding.chipAll.text = "全部 ${summary.total}"
+        binding.chipUrgent.text = "临期 ${summary.urgent}"
+        binding.chipExpired.text = "已过期 ${summary.expired}"
+        binding.chipFresh.text = "新鲜 ${summary.fresh}"
     }
 
     /** 空态区分：冰箱真空 / 筛选无结果 / 搜索无结果 */
