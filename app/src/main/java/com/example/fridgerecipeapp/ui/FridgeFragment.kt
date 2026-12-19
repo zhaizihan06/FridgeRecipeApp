@@ -93,6 +93,16 @@ class FridgeFragment : Fragment() {
 
         binding.etSearch.doOnTextChanged { text, _, _, _ ->
             viewModel.setQuery(text?.toString().orEmpty())
+            binding.btnClearSearch.visibility =
+                if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+            // 结果一直为空时列表不会重新发射，空态文案要自己跟着关键词刷新
+            if (adapter.currentList.isEmpty()) renderEmptyState(true, lastSummary.total)
+        }
+
+        binding.btnClearSearch.setOnClickListener {
+            binding.etSearch.setText("")
+            binding.etSearch.clearFocus()
+            hideKeyboard()
         }
 
         binding.btnSort.setOnClickListener {
@@ -129,6 +139,7 @@ class FridgeFragment : Fragment() {
                         viewModel.urgentDays
                     ) { foods, summary, days -> Triple(foods, summary, days) }
                         .collect { (foods, summary, days) ->
+                            lastSummary = summary
                             // 阈值变了但数据没变时，DiffUtil 不会重绑，需要手动刷一次
                             val daysChanged = adapter.urgentDays != days
                             adapter.urgentDays = days
@@ -162,6 +173,7 @@ class FridgeFragment : Fragment() {
     }
 
     private var currentFilter = FoodFilter.ALL
+    private var lastSummary = FridgeSummary()
 
     /** 统一处理筛选：同步 ViewModel、顶部统计卡高亮、列表空态 */
     private fun applyFilter(filter: FoodFilter) {
@@ -491,6 +503,12 @@ class FridgeFragment : Fragment() {
         ).setAction("撤销") { viewModel.restore(food) }
             .setAnchorView(binding.fabAdd)
             .show()
+    }
+
+    private fun hideKeyboard() {
+        val imm = requireContext()
+            .getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        imm.hideSoftInputFromWindow(binding.etSearch.windowToken, 0)
     }
 
     override fun onDestroyView() {
